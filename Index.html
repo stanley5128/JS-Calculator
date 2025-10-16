@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Calculator</title>
+    <style>
+      body {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100vh;
+        background: #101820;
+        color: white;
+        font-family: Arial, sans-serif;
+      }
+      .calculator {
+        width: 300px;
+        background: #1b2430;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 0 20px rgba(0, 0, 0, 0.4);
+      }
+      .display {
+        padding: 20px;
+        background: #222;
+      }
+      .expr {
+        font-size: 1.2rem;
+        min-height: 24px;
+        color: #ccc;
+        word-wrap: break-word;
+      }
+      .result {
+        font-size: 2rem;
+        text-align: right;
+        min-height: 40px;
+        margin-top: 5px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+      }
+      .calc-btn {
+        font-size: 1.3rem;
+        padding: 20px;
+        border: none;
+        background: #2b3648;
+        color: white;
+        cursor: pointer;
+        transition: background 0.2s;
+      }
+      .calc-btn:hover {
+        background: #3b4a63;
+      }
+      .calc-btn.op {
+        background: #f57c00;
+      }
+      .calc-btn.equals {
+        background: #43a047;
+      }
+      .calc-btn.fn {
+        background: #546e7a;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="calculator">
+      <div class="display">
+        <div id="expr" class="expr"></div>
+        <div id="result" class="result">0</div>
+      </div>
+      <div id="buttons" class="grid">
+        <button class="calc-btn fn" data-action="clear">C</button>
+        <button class="calc-btn fn" data-action="back">⌫</button>
+        <button class="calc-btn fn" data-action="percent">%</button>
+        <button class="calc-btn op" data-value="/">÷</button>
+
+        <button class="calc-btn" data-value="7">7</button>
+        <button class="calc-btn" data-value="8">8</button>
+        <button class="calc-btn" data-value="9">9</button>
+        <button class="calc-btn op" data-value="*">×</button>
+
+        <button class="calc-btn" data-value="4">4</button>
+        <button class="calc-btn" data-value="5">5</button>
+        <button class="calc-btn" data-value="6">6</button>
+        <button class="calc-btn op" data-value="-">−</button>
+
+        <button class="calc-btn" data-value="1">1</button>
+        <button class="calc-btn" data-value="2">2</button>
+        <button class="calc-btn" data-value="3">3</button>
+        <button class="calc-btn op" data-value="+">+</button>
+
+        <button class="calc-btn fn" data-action="toggle-sign">±</button>
+        <button class="calc-btn" data-value="0">0</button>
+        <button class="calc-btn" data-value=".">.</button>
+        <button class="calc-btn equals" data-action="equals">=</button>
+      </div>
+    </main>
+
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        const exprEl = document.getElementById("expr");
+        const resultEl = document.getElementById("result");
+        const buttons = document.getElementById("buttons");
+        let expr = "";
+
+        function refreshDisplay() {
+          exprEl.textContent = expr || "";
+          resultEl.textContent = expr || "0";
+        }
+
+        function appendValue(val) {
+          expr += val;
+          refreshDisplay();
+        }
+
+        function backspace() {
+          expr = expr.slice(0, -1);
+          refreshDisplay();
+        }
+
+        function clearAll() {
+          expr = "";
+          refreshDisplay();
+        }
+
+        function toggleSign() {
+          if (!expr) return;
+          const m = expr.match(/(.*?)(-?\d+(\.\d+)?)$/);
+          if (m) expr = m[1] + String(parseFloat(m[2]) * -1);
+          refreshDisplay();
+        }
+
+        function percentOp() {
+          expr += "%";
+          refreshDisplay();
+        }
+
+        // --- Expression evaluation ---
+        function tokenize(s) {
+          const tokens = [];
+          let i = 0;
+          while (i < s.length) {
+            const ch = s[i];
+            if (/\s/.test(ch)) {
+              i++;
+              continue;
+            }
+            if (/[0-9.]/.test(ch)) {
+              let num = ch;
+              i++;
+              while (i < s.length && /[0-9.]/.test(s[i])) num += s[i++];
+              if ((num.match(/\./g) || []).length > 1)
+                throw new Error("Invalid number");
+              tokens.push(num);
+              continue;
+            }
+            if (/[+\-*/()%()]/.test(ch)) {
+              tokens.push(ch);
+              i++;
+              continue;
+            }
+            throw new Error("Invalid character: " + ch);
+          }
+          return tokens;
+        }
+
+        function toRPN(tokens) {
+          const output = [];
+          const ops = [];
+          const prec = { "+": 1, "-": 1, "*": 2, "/": 2, "%": 2 };
+          for (let i = 0; i < tokens.length; i++) {
+            let t = tokens[i];
+            if (/^[0-9]+(\.[0-9]+)?$/.test(t)) {
+              output.push(t);
+              continue;
+            }
+            if ("+-*/%".includes(t)) {
+              while (ops.length && prec[ops[ops.length - 1]] >= prec[t])
+                output.push(ops.pop());
+              ops.push(t);
+              continue;
+            }
+            if (t === "(") {
+              ops.push(t);
+              continue;
+            }
+            if (t === ")") {
+              while (ops.length && ops[ops.length - 1] !== "(")
+                output.push(ops.pop());
+              ops.pop();
+              continue;
+            }
+          }
+          while (ops.length) output.push(ops.pop());
+          return output;
+        }
+
+        function evalRPN(rpn) {
+          const stack = [];
+          for (let t of rpn) {
+            if (/^[0-9]+(\.[0-9]+)?$/.test(t)) {
+              stack.push(parseFloat(t));
+              continue;
+            }
+            const b = stack.pop(),
+              a = stack.pop();
+            switch (t) {
+              case "+":
+                stack.push(a + b);
+                break;
+              case "-":
+                stack.push(a - b);
+                break;
+              case "*":
+                stack.push(a * b);
+                break;
+              case "/":
+                if (b === 0) throw new Error("Division by zero");
+                stack.push(a / b);
+                break;
+              case "%":
+                stack.push(a % b);
+                break;
+            }
+          }
+          return stack[0];
+        }
+
+        function evaluateExpression(s) {
+          if (!s.trim()) return 0;
+          const tokens = tokenize(s);
+          const rpn = toRPN(tokens);
+          return evalRPN(rpn);
+        }
+
+        // --- Buttons ---
+        buttons.addEventListener("click", (e) => {
+          const btn = e.target.closest("button");
+          if (!btn) return;
+          const val = btn.dataset.value;
+          const act = btn.dataset.action;
+          if (val !== undefined) appendValue(val);
+          else if (act === "clear") clearAll();
+          else if (act === "back") backspace();
+          else if (act === "toggle-sign") toggleSign();
+          else if (act === "percent") percentOp();
+          else if (act === "equals") {
+            try {
+              expr = String(evaluateExpression(expr));
+              refreshDisplay();
+            } catch (err) {
+              resultEl.textContent = err.message || "Error";
+            }
+          }
+        });
+
+        // --- Keyboard ---
+        window.addEventListener("keydown", (e) => {
+          const key = e.key;
+          if ((key >= "0" && key <= "9") || "+-*/().%".includes(key)) {
+            expr += key;
+            refreshDisplay();
+            e.preventDefault();
+            return;
+          }
+          if (key === "Enter" || key === "=") {
+            try {
+              expr = String(evaluateExpression(expr));
+              refreshDisplay();
+            } catch (err) {
+              resultEl.textContent = err.message || "Error";
+            }
+            e.preventDefault();
+            return;
+          }
+          if (key === "Backspace") {
+            backspace();
+            e.preventDefault();
+            return;
+          }
+          if (key === "Escape") {
+            clearAll();
+            e.preventDefault();
+            return;
+          }
+        });
+
+        refreshDisplay();
+      });
+    </script>
+  </body>
+</html>
